@@ -51,8 +51,24 @@ int CommandLineApp::run(const std::vector<std::string>& args)
             return 0;
         }
 
-        if (command == "add" || command == "commit" ||
-            command == "log" || command == "status") {
+        if (command == "add") {
+            repo_.requireRepository();   // throws outside a valid repository
+
+            if (args.size() < 2) {
+                err_ << "Error: add needs a file name\n";
+                return 1;
+            }
+            if (args.size() > 2) {
+                err_ << "Error: add takes exactly one file name\n";
+                return 1;
+            }
+
+            repo_.addFile(args[1]);
+            out_ << "Added " << args[1] << "\n";
+            return 0;
+        }
+
+        if (command == "commit" || command == "log" || command == "status") {
             repo_.requireRepository();   // throws outside a valid repository
             err_ << "Error: " << command << " is not implemented yet\n";
             return 1;

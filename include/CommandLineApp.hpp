@@ -22,7 +22,9 @@ public:
     // CLA-1 (M2): Usage for no command or an unknown command, exit code 1.
     // CLA-2 (M2): "init" calls initialize().
     // CLA-3 (M2): Every other command calls requireRepository() first.
-    // MR-5 to MR-8 connect add, commit, log and status in their milestones.
+    // CLA-5 (M3): "add <file>" calls addFile(), prints "Added <path>", exit 0;
+    //             a missing or extra argument prints "Error:", exit 1.
+    // MR-6 to MR-8 connect commit, log and status in their milestones.
     int run(const std::vector<std::string>& args);
 
 private:
