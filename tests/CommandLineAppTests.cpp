@@ -291,6 +291,25 @@ void testAddOneFile() {
     check(err.str().empty(), "add with one file should print nothing to err");
 }
 
+// CLA-5 test 4: add with a file that does not exist is an error and returns 1.
+void testAddMissingFile() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"add", "missing.txt"});
+
+    check(code == 1, "add with a missing file should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "add with a missing file should print Error: to err");
+    check(out.str().empty(),
+          "add with a missing file should print nothing to out");
+}
+
 } // namespace
 
 int main() {
