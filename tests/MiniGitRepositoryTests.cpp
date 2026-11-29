@@ -1,14 +1,17 @@
-// Tests for MR-1: the MiniGitRepository constructor.
-// MR-2, MR-3 and MR-4 add their tests to this file.
+// Tests for MiniGitRepository: MR-1 (constructor), MR-2 to MR-4 (init and
+// repository checks), MR-5a (checking a file to add) and MR-5b (addFile).
 
 #include "MiniGitRepository.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <string>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -275,6 +278,237 @@ void testRequireRepository() {
 
 } // namespace
 
+// MR-5a helper: create a file with some text, making parent folders.
+void writeFile(const fs::path& file, const std::string& text) {
+    fs::create_directories(file.parent_path());
+    std::ofstream output(file, std::ios::binary);
+    output << text;
+}
+
+// MR-5a helper: the error message checkFileToAdd() throws, or "" if none.
+std::string addError(const minigit::MiniGitRepository& repo,
+                     const std::string& argument) {
+    try {
+        repo.checkFileToAdd(argument);
+    } catch (const std::runtime_error& error) {
+        return error.what();
+    }
+    return "";
+}
+
+// MR-5a test 1: a file in the project returns its clean relative path,
+// including a file in a subfolder (with / separators).
+void testCheckFileToAddAcceptsFiles() {
+    TestDirectory folder;
+    const minigit::MiniGitRepository repo(folder.path());
+    writeFile(folder.path() / "notes.txt", "hello");
+    writeFile(folder.path() / "docs" / "a.txt", "nested");
+
+    check(repo.checkFileToAdd("notes.txt") == "notes.txt",
+          "checkFileToAdd() should return notes.txt");
+    check(repo.checkFileToAdd("docs/a.txt") == "docs/a.txt",
+          "checkFileToAdd() should return docs/a.txt with /");
+}
+
+// MR-5a test 2: messy paths are cleaned before they are checked.
+void testCheckFileToAddCleansPaths() {
+    TestDirectory folder;
+    const minigit::MiniGitRepository repo(folder.path());
+    writeFile(folder.path() / "notes.txt", "hello");
+    writeFile(folder.path() / "docs" / "a.txt", "nested");
+
+    check(repo.checkFileToAdd("./notes.txt") == "notes.txt",
+          "./notes.txt should be cleaned to notes.txt");
+    check(repo.checkFileToAdd("docs/../notes.txt") == "notes.txt",
+          "docs/../notes.txt should be cleaned to notes.txt");
+    check(repo.checkFileToAdd("docs//a.txt") == "docs/a.txt",
+          "docs//a.txt should be cleaned to docs/a.txt");
+}
+
+// MR-5a test 3: a missing file and a folder are rejected with clear errors.
+void testCheckFileToAddRejectsMissingAndFolders() {
+    TestDirectory folder;
+    const minigit::MiniGitRepository repo(folder.path());
+    fs::create_directories(folder.path() / "docs");
+
+    const std::string missing = addError(repo, "missing.txt");
+    check(missing.find("File does not exist") != std::string::npos,
+          "A missing file should report File does not exist");
+    check(missing.find("missing.txt") != std::string::npos,
+          "The missing-file error should name the file");
+
+    const std::string folderError = addError(repo, "docs");
+    check(folderError.find("Cannot add a folder") != std::string::npos,
+          "A folder should report Cannot add a folder");
+}
+
+// MR-5a test 4: empty, absolute, outside-the-project and .minigit paths are
+// rejected, even when the file really exists.
+void testCheckFileToAddRejectsUnsafePaths() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "notes.txt", "hello");
+
+    check(!addError(repo, "").empty(), "An empty path should be rejected");
+    check(!addError(repo, "../outside.txt").empty(),
+          "A path outside the project should be rejected");
+    check(!addError(repo, (folder.path() / "notes.txt").string()).empty(),
+          "An absolute path should be rejected");
+    check(!addError(repo, ".minigit/HEAD").empty(),
+          "A path inside .minigit should be rejected");
+    check(!addError(repo, "docs/../.minigit/HEAD").empty(),
+          "A path that cleans to .minigit should be rejected");
+}
+
+// MR-5a test 5: checking never creates or changes anything, even when it
+// succeeds; no .minigit, stage copy or index entry appears.
+void testCheckFileToAddChangesNothing() {
+    TestDirectory folder;
+    const minigit::MiniGitRepository repo(folder.path());
+    writeFile(folder.path() / "notes.txt", "hello");
+
+    repo.checkFileToAdd("notes.txt");
+    addError(repo, "missing.txt");
+
+    int entries = 0;
+    for (const auto& entry : fs::directory_iterator(folder.path())) {
+        (void)entry;
+        ++entries;
+    }
+    check(entries == 1, "checkFileToAdd() should leave only notes.txt");
+    check(!fs::exists(folder.path() / ".minigit"),
+          "checkFileToAdd() should not create .minigit");
+}
+
+// MR-5b helper: the whole content of a file, or "" if it does not exist.
+std::string fileText(const fs::path& file) {
+    std::ifstream input(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input),
+                       std::istreambuf_iterator<char>());
+}
+
+// MR-5b helper: every file and folder under a folder, as sorted generic paths.
+std::vector<std::string> listAll(const fs::path& folder) {
+    std::vector<std::string> paths;
+    if (fs::exists(folder)) {
+        for (const auto& entry : fs::recursive_directory_iterator(folder)) {
+            paths.push_back(fs::relative(entry.path(), folder).generic_string());
+        }
+    }
+    std::sort(paths.begin(), paths.end());
+    return paths;
+}
+
+// MR-5b test 1: a new file is copied to the Stage and its path added to the
+// index; addFile() returns the clean path.
+void testAddFileNewFile() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "notes.txt", "hello");
+
+    check(repo.addFile("notes.txt") == "notes.txt",
+          "addFile() should return notes.txt");
+    check(fileText(repo.paths().stageFile("notes.txt")) == "hello",
+          "addFile() should copy the file into the Stage");
+    check(fileText(repo.paths().indexFile()) == "notes.txt\n",
+          "addFile() should add notes.txt to the index");
+    check(fileText(folder.path() / "notes.txt") == "hello",
+          "addFile() should not change the original file");
+}
+
+// MR-5b test 2: adding the same file again replaces the staged copy and does
+// not duplicate the index entry; a changed file stages its new content.
+void testAddFileAgain() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "notes.txt", "first");
+
+    repo.addFile("notes.txt");
+    repo.addFile("notes.txt");
+    check(fileText(repo.paths().indexFile()) == "notes.txt\n",
+          "Adding the same file twice should not duplicate the index entry");
+
+    writeFile(folder.path() / "notes.txt", "second");
+    repo.addFile("./notes.txt");
+    check(fileText(repo.paths().stageFile("notes.txt")) == "second",
+          "Adding a changed file should replace the staged copy");
+    check(fileText(repo.paths().indexFile()) == "notes.txt\n",
+          "Adding a changed file should leave the index unchanged");
+}
+
+// MR-5b test 3: a file in a subfolder is staged at the same relative path,
+// and the index stays sorted with / separators.
+void testAddFileSubfolderAndSorting() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "z.txt", "z");
+    writeFile(folder.path() / "docs" / "a.txt", "nested");
+    writeFile(folder.path() / "a.txt", "a");
+
+    repo.addFile("z.txt");
+    check(repo.addFile("docs/a.txt") == "docs/a.txt",
+          "addFile() should return docs/a.txt with /");
+    repo.addFile("a.txt");
+
+    check(fileText(repo.paths().stageFile("docs/a.txt")) == "nested",
+          "A subfolder file should be staged at stage/docs/a.txt");
+    check(fileText(repo.paths().indexFile()) == "a.txt\ndocs/a.txt\nz.txt\n",
+          "The index should stay sorted with / separators");
+}
+
+// MR-5b test 4: every error case throws and changes nothing in .minigit.
+void testAddFileErrorsChangeNothing() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "notes.txt", "hello");
+    fs::create_directories(folder.path() / "docs");
+    repo.addFile("notes.txt");
+
+    const auto before = listAll(repo.paths().metadataRoot());
+    const std::string indexBefore = fileText(repo.paths().indexFile());
+
+    const std::string badPaths[] = {
+        "", "missing.txt", "docs", "../outside.txt", ".minigit/HEAD"};
+    for (const auto& path : badPaths) {
+        bool threw = false;
+        try {
+            repo.addFile(path);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        check(threw, "addFile() should throw for a bad path");
+    }
+
+    check(listAll(repo.paths().metadataRoot()) == before,
+          "A failed addFile() should not create or remove anything in .minigit");
+    check(fileText(repo.paths().indexFile()) == indexBefore,
+          "A failed addFile() should not change the index");
+}
+
+// MR-5b test 5: outside a repository, addFile() throws and creates nothing.
+void testAddFileNeedsRepository() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    writeFile(folder.path() / "notes.txt", "hello");
+
+    std::string message;
+    try {
+        repo.addFile("notes.txt");
+    } catch (const std::runtime_error& error) {
+        message = error.what();
+    }
+
+    check(message.find("Not a valid MiniGit repository") != std::string::npos,
+          "addFile() outside a repository should say so");
+    check(!fs::exists(folder.path() / ".minigit"),
+          "addFile() outside a repository should not create .minigit");
+}
+
 int main() {
     testStoresProjectRoot();
     testBuildsRepositoryLocations();
@@ -286,6 +520,16 @@ int main() {
     testInitializeRejectsDamagedRepository();
     testInitializeRejectsMissingHead();
     testRequireRepository();
+    testCheckFileToAddAcceptsFiles();
+    testCheckFileToAddCleansPaths();
+    testCheckFileToAddRejectsMissingAndFolders();
+    testCheckFileToAddRejectsUnsafePaths();
+    testCheckFileToAddChangesNothing();
+    testAddFileNewFile();
+    testAddFileAgain();
+    testAddFileSubfolderAndSorting();
+    testAddFileErrorsChangeNothing();
+    testAddFileNeedsRepository();
 
     if (failures > 0) {
         std::cerr << failures << " MiniGitRepository check(s) failed\n";
