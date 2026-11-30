@@ -1,10 +1,11 @@
-// Tests for CLA-1, CLA-2 and CLA-3: the CommandLineApp constructor, run(),
-// init, and the other commands.
+// Tests for CLA-1, CLA-2, CLA-3 and CLA-5: the CommandLineApp constructor,
+// run(), init, add, and the other commands.
 
 #include "CommandLineApp.hpp"
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -206,10 +207,10 @@ void testOtherCommandsRejectedOutsideRepository() {
     }
 }
 
-// CLA-3 test 2: inside a repository, every other command reaches the
-// not-implemented message and returns 1.
+// CLA-3 test 2: inside a repository, commit, log and status reach the
+// not-implemented message and return 1. (add is handled by CLA-5.)
 void testOtherCommandsNotImplementedInsideRepository() {
-    for (const char* command : {"add", "commit", "log", "status"}) {
+    for (const char* command : {"commit", "log", "status"}) {
         TestDirectory folder;
         std::ostringstream out;
         std::ostringstream err;
@@ -229,6 +230,108 @@ void testOtherCommandsNotImplementedInsideRepository() {
     }
 }
 
+// CLA-5 test 1: add with no file name is an error and returns 1.
+void testAddWithoutFileName() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"add"});
+
+    check(code == 1, "add with no file name should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "add with no file name should print Error: to err");
+    check(out.str().empty(),
+          "add with no file name should print nothing to out");
+}
+
+// CLA-5 test 2: add with more than one file name is an error and returns 1.
+void testAddWithTwoFileNames() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"add", "a.txt", "b.txt"});
+
+    check(code == 1, "add with two file names should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "add with two file names should print Error: to err");
+    check(out.str().empty(),
+          "add with two file names should print nothing to out");
+}
+
+// CLA-5 test 3: add with one existing file prints Added <path> and returns 0.
+void testAddOneFile() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    {
+        std::ofstream file(folder.path() / "a.txt");
+        file << "hello\n";
+    }
+
+    const int code = app.run(std::vector<std::string>{"add", "a.txt"});
+
+    check(code == 0, "add with one file should return 0");
+    check(contains(out.str(), "Added a.txt"),
+          "add should print Added <path> to out");
+    check(err.str().empty(), "add with one file should print nothing to err");
+}
+
+// CLA-5 test 4: add with a file that does not exist is an error and returns 1.
+void testAddMissingFile() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"add", "missing.txt"});
+
+    check(code == 1, "add with a missing file should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "add with a missing file should print Error: to err");
+    check(out.str().empty(),
+          "add with a missing file should print nothing to out");
+}
+
+// CLA-5 test 5: add prints the clean path, not what the user typed.
+void testAddPrintsCleanPath() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    {
+        std::ofstream file(folder.path() / "notes.txt");
+        file << "hello\n";
+    }
+
+    const int code = app.run(std::vector<std::string>{"add", "./notes.txt"});
+
+    check(code == 0, "add ./notes.txt should return 0");
+    check(out.str() == "Added notes.txt\n",
+          "add ./notes.txt should print Added notes.txt");
+}
+
 } // namespace
 
 int main() {
@@ -241,6 +344,11 @@ int main() {
     testInitRejectsDamagedRepository();
     testOtherCommandsRejectedOutsideRepository();
     testOtherCommandsNotImplementedInsideRepository();
+    testAddWithoutFileName();
+    testAddWithTwoFileNames();
+    testAddOneFile();
+    testAddMissingFile();
+    testAddPrintsCleanPath();
 
     if (failures > 0) {
         std::cerr << failures << " CommandLineApp check(s) failed\n";
