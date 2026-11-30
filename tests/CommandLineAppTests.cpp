@@ -310,6 +310,28 @@ void testAddMissingFile() {
           "add with a missing file should print nothing to out");
 }
 
+// CLA-5 test 5: add prints the clean path, not what the user typed.
+void testAddPrintsCleanPath() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    {
+        std::ofstream file(folder.path() / "notes.txt");
+        file << "hello\n";
+    }
+
+    const int code = app.run(std::vector<std::string>{"add", "./notes.txt"});
+
+    check(code == 0, "add ./notes.txt should return 0");
+    check(out.str() == "Added notes.txt\n",
+          "add ./notes.txt should print Added notes.txt");
+}
+
 } // namespace
 
 int main() {
@@ -325,6 +347,8 @@ int main() {
     testAddWithoutFileName();
     testAddWithTwoFileNames();
     testAddOneFile();
+    testAddMissingFile();
+    testAddPrintsCleanPath();
 
     if (failures > 0) {
         std::cerr << failures << " CommandLineApp check(s) failed\n";

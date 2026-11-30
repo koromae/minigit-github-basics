@@ -63,8 +63,9 @@ int CommandLineApp::run(const std::vector<std::string>& args)
                 return 1;
             }
 
-            repo_.addFile(args[1]);
-            out_ << "Added " << args[1] << "\n";
+            // addFile() returns the clean path, e.g. "notes.txt" for "./notes.txt".
+            const std::string added = repo_.addFile(args[1]);
+            out_ << "Added " << added << "\n";
             return 0;
         }
 
