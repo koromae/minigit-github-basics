@@ -11,6 +11,7 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -137,6 +138,20 @@ void testNextIdRejectsBadFile() {
 
     writeTextFile(nextIdFile, "-3");
     check(nextIdThrows(store), "CS-4: a negative number should throw");
+
+    // At the largest possible ID, adding 1 would wrap around to 0.
+    const std::string largestId =
+        std::to_string(std::numeric_limits<unsigned long long>::max());
+    writeTextFile(nextIdFile, largestId);
+    check(nextIdThrows(store), "CS-4: the largest possible ID should throw");
+    check(readNextIdFile(paths) == largestId,
+          "CS-4: next-id.txt should be unchanged at the largest ID");
+
+    // One more than the largest possible ID does not fit at all.
+    writeTextFile(nextIdFile, "99999999999999999999999");
+    check(nextIdThrows(store), "CS-4: a number too large to store should throw");
+    check(readNextIdFile(paths) == "99999999999999999999999",
+          "CS-4: next-id.txt should be unchanged when the number is too large");
 
     fs::remove(nextIdFile);
     check(nextIdThrows(store), "CS-4: a missing next-id.txt should throw");

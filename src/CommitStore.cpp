@@ -2,6 +2,7 @@
 #include "PathLab.hpp"
 
 #include <cctype>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -42,6 +43,11 @@ std::string CommitStore::nextId() {
     }
     if (id == 0) {
         throw std::runtime_error("next-id.txt must hold a number of 1 or more");
+    }
+    // Adding 1 to the largest value would wrap around to 0, so stop here
+    // instead, before next-id.txt is changed.
+    if (id == std::numeric_limits<unsigned long long>::max()) {
+        throw std::runtime_error("next-id.txt has reached the largest possible ID");
     }
 
     // Save the next ID first, then hand out this one.
