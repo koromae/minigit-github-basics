@@ -60,7 +60,7 @@ if(BUILD_TESTING)
     target_link_libraries(minigit_repository_tests PRIVATE minigit_paths)
     add_test(NAME minigit_repository_tests COMMAND minigit_repository_tests)
 
-    # CS-1 and CS-4 (M4): CommitStore unit tests.
+    # CS-1, CS-4 and CS-5 (M4): CommitStore unit tests.
     add_executable(commit_store_tests tests/CommitStoreTests.cpp)
     target_link_libraries(commit_store_tests PRIVATE minigit_paths)
     add_test(NAME commit_store_tests COMMAND commit_store_tests)
