@@ -49,6 +49,25 @@ private:
     fs::path path_;
 };
 
+// CS-2/CS-3: HEAD starts empty and stores only the latest commit ID.
+void testCommitStoreHead() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+
+    const minigit::FileSystem files;
+    const minigit::CommitStore store(repo.paths(), files);
+
+    check(store.latestId().empty(), "HEAD should start empty");
+
+    store.setLatest("12");
+    check(files.readFile(repo.paths().headFile()) == "12",
+          "HEAD should contain 12");
+
+    store.setLatest("2");
+    check(store.latestId() == "2",
+          "The shorter ID should replace the old ID");
+}
 // MR-1 tests 1 and 2: the stored root is the one given, for a plain and a
 // nested project root.
 void testStoresProjectRoot() {
@@ -510,6 +529,7 @@ void testAddFileNeedsRepository() {
 }
 
 int main() {
+    testCommitStoreHead();
     testStoresProjectRoot();
     testBuildsRepositoryLocations();
     testCreatesNothingOnDisk();
