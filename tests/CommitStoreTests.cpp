@@ -279,6 +279,32 @@ void testCreateCommitErrors() {
           "CS-5: an empty ID should throw");
 }
 
+// CS-5: if saving the files fails part-way, the unfinished folder is deleted.
+// Both sources exist, so every check before copying passes. The commit then
+// saves "a" as a file, but "a/b.txt" needs a folder named "a", so the second
+// copy fails after commits/1/ has already been created.
+void testCreateCommitRemovesUnfinishedFolder() {
+    TestDirectory folder("cs5-cleanup");
+    initRepository(folder.path());
+    const RepositoryPaths paths(folder.path());
+    const FileSystem files;
+    const CommitStore store(paths, files);
+
+    writeTextFile(paths.workingFile("one.txt"), "one");
+    writeTextFile(paths.workingFile("two.txt"), "two");
+    const std::map<std::string, fs::path> clashing = {
+        {"a", paths.workingFile("one.txt")},
+        {"a/b.txt", paths.workingFile("two.txt")},
+    };
+
+    check(throwsAny([&] { store.createCommit("1", "x", "", clashing); }),
+          "CS-5: a copy that fails while saving files should throw");
+    check(!fs::exists(paths.checkpointDirectory("1")),
+          "CS-5: the unfinished commits/1/ folder should be deleted");
+    check(fs::is_directory(paths.metadataRoot() / "commits"),
+          "CS-5: the commits/ folder itself should still exist");
+}
+
 } // namespace
 
 int main() {
@@ -290,6 +316,7 @@ int main() {
     testCreateCommitParentAndMessage();
     testCreateCommitWithNoFiles();
     testCreateCommitErrors();
+    testCreateCommitRemovesUnfinishedFolder();
 
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
