@@ -49,7 +49,10 @@ std::string firstMissingPart(const RepositoryPaths& paths) {
 // MR-1: Store the project root in RepositoryPaths. Only builds paths;
 // nothing is created on disk until initialize() (MR-3) runs.
 MiniGitRepository::MiniGitRepository(const std::filesystem::path& projectRoot)
-    : paths_(projectRoot), files_(), index_(paths_, files_) {}
+    : paths_(projectRoot),
+      files_(),
+      index_(paths_, files_),
+      commits_(paths_, files_) {}
 
 // MR-1: Give callers (CommandLineApp, tests) read-only access to the locations.
 const RepositoryPaths& MiniGitRepository::paths() const {

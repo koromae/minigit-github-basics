@@ -13,6 +13,7 @@ add_library(minigit_paths
     src/IndexTable.cpp
     # MR-1: MiniGitRepository, the class that runs each command.
     src/MiniGitRepository.cpp
+    src/CommitStore.cpp
     #CLA-1 : CommandLineApp, the class that reads the command line.
     src/CommandLineApp.cpp)
 target_include_directories(minigit_paths PUBLIC include)

@@ -4,6 +4,7 @@
 #include "FileSystem.hpp"
 #include "IndexTable.hpp"
 #include "RepositoryPaths.hpp"
+#include "CommitStore.hpp"
 
 #include <filesystem>
 #include <string>
@@ -69,6 +70,8 @@ private:
     // MR-5b (M3): Reads and writes index.txt. Declared after paths_ and
     // files_ because it keeps references to them.
     IndexTable index_;
+    // CS-1 Read and write commits/<id>/ folders, HEAD and next-id.txt.
+    CommitStore commits_;
     // Added in their milestones, once their constructors exist:
     //   WorkingTree tree_;     (M4, WT-1)
     //   CommitStore commits_;  (M4, CS-1)
