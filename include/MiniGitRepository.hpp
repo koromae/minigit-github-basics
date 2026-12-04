@@ -4,7 +4,7 @@
 #include "FileSystem.hpp"
 #include "IndexTable.hpp"
 #include "RepositoryPaths.hpp"
-#include "CommitStore.hpp"
+
 
 #include <filesystem>
 #include <string>
@@ -74,7 +74,6 @@ private:
     CommitStore commits_;
     // Added in their milestones, once their constructors exist:
     //   WorkingTree tree_;     (M4, WT-1)
-    //   CommitStore commits_;  (M4, CS-1)
 };
 
-} // namespace minigit
+}// namespace minigit

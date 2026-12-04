@@ -20,4 +20,5 @@ void CommitStore::setLatest(const std::string& id) const {
         throw std::runtime_error("Unable to write HEAD");
     }
 }
-} // namespace minigit
+} 
+// namespace minigit

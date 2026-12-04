@@ -49,6 +49,17 @@ private:
     fs::path path_;
 };
 
+
+// CS-1: Constructing CommitStore should create nothing on disk.
+void testCommitStoreConstructorCreatesNothing() {
+    TestDirectory folder;
+    const minigit::RepositoryPaths paths(folder.path());
+    const minigit::FileSystem files;
+    const minigit::CommitStore store(paths, files);
+
+    check(fs::is_empty(folder.path()),
+          "Constructing CommitStore should leave the folder empty");
+}
 // CS-2/CS-3: HEAD starts empty and stores only the latest commit ID.
 void testCommitStoreHead() {
     TestDirectory folder;
@@ -528,7 +539,8 @@ void testAddFileNeedsRepository() {
           "addFile() outside a repository should not create .minigit");
 }
 
-int main() {
+int main() {testCommitStoreConstructorCreatesNothing();
+    testCommitStoreHead();
     testCommitStoreHead();
     testStoresProjectRoot();
     testBuildsRepositoryLocations();
