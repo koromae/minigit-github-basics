@@ -2,11 +2,42 @@
 #include "PathLab.hpp"
 
 #include <cctype>
+#include <ctime>
+#include <filesystem>
+#include <iomanip>
+#include <sstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace minigit {
+
+namespace {
+
+// CS-5: The current local time as "YYYY-MM-DD HH:MM:SS", for time.txt.
+std::string currentLocalTime() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);   // Windows version of the safe call
+#else
+    localtime_r(&now, &local);   // macOS and Linux version
+#endif
+    std::ostringstream text;
+    text << std::put_time(&local, "%Y-%m-%d %H:%M:%S");
+    return text.str();
+}
+
+// CS-5: Write one text file of a commit, reporting any failure.
+void writeCommitFile(const std::filesystem::path& file, const std::string& text) {
+    if (!writeTextFile(file, text)) {
+        throw std::runtime_error("Unable to write commit file: " + file.string());
+    }
+}
+
+} // namespace
 
 // CS-1: Use the repository's existing path and file helpers.
 CommitStore::CommitStore(const RepositoryPaths& paths, const FileSystem& files)
@@ -55,6 +86,54 @@ std::string CommitStore::nextId() {
         throw std::runtime_error("Unable to write next-id.txt: " + nextIdFile.string());
     }
     return std::to_string(id);
+}
+
+// CS-5: Create commits/<id>/ with files/, message.txt, parent.txt, time.txt
+// and index.txt. Everything is checked before the folder is created, and if a
+// step fails part-way the folder is removed, so a half-written commit never stays.
+void CommitStore::createCommit(
+    const std::string& id,
+    const std::string& message,
+    const std::string& parentId,
+    const std::map<std::string, std::filesystem::path>& sources) const {
+    namespace fs = std::filesystem;
+
+    // checkpointDirectory() throws std::invalid_argument for an empty ID.
+    const fs::path commitDirectory = paths_.checkpointDirectory(id);
+    if (fs::exists(commitDirectory)) {
+        throw std::runtime_error("Commit " + id + " already exists");
+    }
+
+    // Check every source and work out every target before creating anything.
+    // commitFile() throws std::invalid_argument for an empty or absolute path.
+    std::vector<std::pair<fs::path, fs::path>> copies;
+    std::string indexText;
+    for (const auto& [relativePath, source] : sources) {
+        if (!fs::is_regular_file(source)) {
+            throw std::runtime_error("Cannot save " + relativePath +
+                                     ": source file is missing: " + source.string());
+        }
+        copies.emplace_back(source, paths_.commitFile(id, relativePath));
+        indexText += relativePath + "\n";   // std::map keeps the paths sorted
+    }
+
+    try {
+        // files/ is created even when there is nothing to copy.
+        fs::create_directories(commitDirectory / "files");
+
+        for (const auto& [source, target] : copies) {
+            files_.copy(source, target);   // creates sub-folders like docs/
+        }
+
+        writeCommitFile(commitDirectory / "message.txt", message);
+        writeCommitFile(commitDirectory / "parent.txt", parentId);
+        writeCommitFile(commitDirectory / "time.txt", currentLocalTime());
+        writeCommitFile(commitDirectory / "index.txt", indexText);
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove_all(commitDirectory, ignored);
+        throw;
+    }
 }
 
 } // namespace minigit
