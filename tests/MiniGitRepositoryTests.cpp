@@ -84,7 +84,43 @@ void testCommitStoreHead() {
     store.setLatest("2\r\n");
     check(store.latestId() == "2", "latestId should ignore a Windows newline");        
 }
+void testLogOutsideRepositoryThrows() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
 
+    bool threw = false;
+    try {
+        (void)repo.log();
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+
+    check(threw, "log should throw outside a repository");
+}
+
+void testLogIsEmptyAfterInit() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+
+    check(repo.log().empty(), "log should be empty after init");
+}
+
+void testLogReturnsNewestCommitFirst() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+
+    const minigit::FileSystem files;
+    const minigit::CommitStore store(repo.paths(), files);
+    store.createCommit("1", "First commit", "", {});
+    store.createCommit("2", "Second commit", "1", {});
+    store.setLatest("2");
+
+    const auto history = repo.log();
+    check(history.size() == 2 && history[0].id == "2" && history[1].id == "1",
+          "log should return commit 2 before commit 1");
+}
 // MR-1 tests 1 and 2: the stored root is the one given, for a plain and a
 // nested project root.
 void testStoresProjectRoot() {
@@ -568,6 +604,9 @@ int main() {testCommitStoreConstructorCreatesNothing();
     testAddFileSubfolderAndSorting();
     testAddFileErrorsChangeNothing();
     testAddFileNeedsRepository();
+    testLogOutsideRepositoryThrows();
+    testLogIsEmptyAfterInit();
+    testLogReturnsNewestCommitFirst();
 
     if (failures > 0) {
         std::cerr << failures << " MiniGitRepository check(s) failed\n";

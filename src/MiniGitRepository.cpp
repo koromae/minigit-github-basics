@@ -148,5 +148,10 @@ std::string MiniGitRepository::addFile(const std::string& argument) {
 
     return relativePath;
 }
+// MR-7: Return the repository's commits from newest to oldest.
+std::vector<Commit> MiniGitRepository::log() const {
+    requireRepository();
+    return commits_.historyNewestFirst();
+}
 
 } // namespace minigit
