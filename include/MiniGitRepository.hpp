@@ -4,6 +4,7 @@
 #include "FileSystem.hpp"
 #include "IndexTable.hpp"
 #include "RepositoryPaths.hpp"
+#include "WorkingTree.hpp"
 
 
 #include <filesystem>
@@ -72,8 +73,9 @@ private:
     IndexTable index_;
     // CS-1 Read and write commits/<id>/ folders, HEAD and next-id.txt.
     CommitStore commits_;
-    // Added in their milestones, once their constructors exist:
-    //   WorkingTree tree_;     (M4, WT-1)
+    // WT-1: Lists and empties the Stage. Declared after paths_ and files_
+    // because it keeps references to them.
+    WorkingTree tree_;
 };
 
 }// namespace minigit
