@@ -49,6 +49,42 @@ private:
     fs::path path_;
 };
 
+
+// CS-1: Constructing CommitStore should create nothing on disk.
+void testCommitStoreConstructorCreatesNothing() {
+    TestDirectory folder;
+    const minigit::RepositoryPaths paths(folder.path());
+    const minigit::FileSystem files;
+    const minigit::CommitStore store(paths, files);
+
+    check(fs::is_empty(folder.path()),
+          "Constructing CommitStore should leave the folder empty");
+}
+// CS-2/CS-3: HEAD starts empty and stores only the latest commit ID.
+void testCommitStoreHead() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+
+    const minigit::FileSystem files;
+    const minigit::CommitStore store(repo.paths(), files);
+
+    check(store.latestId().empty(), "HEAD should start empty");
+
+    store.setLatest("12");
+    check(files.readFile(repo.paths().headFile()) == "12",
+          "HEAD should contain 12");
+
+    store.setLatest("2");
+    check(store.latestId() == "2",
+          "The shorter ID should replace the old ID");
+  store.setLatest("2\n");
+    check(store.latestId() == "2", "latestId should ignore a trailing newline");
+
+    store.setLatest("2\r\n");
+    check(store.latestId() == "2", "latestId should ignore a Windows newline");        
+}
+
 // MR-1 tests 1 and 2: the stored root is the one given, for a plain and a
 // nested project root.
 void testStoresProjectRoot() {
@@ -509,7 +545,9 @@ void testAddFileNeedsRepository() {
           "addFile() outside a repository should not create .minigit");
 }
 
-int main() {
+int main() {testCommitStoreConstructorCreatesNothing();
+    testCommitStoreHead();
+    testCommitStoreHead();
     testStoresProjectRoot();
     testBuildsRepositoryLocations();
     testCreatesNothingOnDisk();

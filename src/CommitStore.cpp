@@ -42,6 +42,21 @@ void writeCommitFile(const std::filesystem::path& file, const std::string& text)
 // CS-1: Use the repository's existing path and file helpers.
 CommitStore::CommitStore(const RepositoryPaths& paths, const FileSystem& files)
     : paths_(paths), files_(files) {}
+// CS-2: Read the latest commit ID from HEAD.
+std::string CommitStore::latestId() const {
+    std::string id = files_.readFile(paths_.headFile());
+    while (!id.empty() && (id.back() == '\n' || id.back() == '\r')) {
+        id.pop_back();
+    }
+    return id;
+}
+
+// CS-3: Replace the ID stored in HEAD.
+void CommitStore::setLatest(const std::string& id) const {
+    if (!writeTextFile(paths_.headFile(), id)) {
+        throw std::runtime_error("Unable to write HEAD");
+    }
+}
 
 // CS-4: Return the ID in next-id.txt and save the next one (1, 2, 3, ...).
 // Every check runs before anything is written, so a bad file is never changed.
