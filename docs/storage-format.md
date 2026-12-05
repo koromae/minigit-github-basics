@@ -58,6 +58,41 @@ Everything MiniGit stores lives in `.minigit/` at the project root. `status` and
 - An empty `index.txt` means there are no paths to read.
 - `add` checks the file before saving anything. If a check fails, MiniGit prints `Error: ...`, exits 1 and changes neither `stage/` nor `index.txt`.
 
+## Commit rules
+
+`minigit commit -m "<message>"` saves a full snapshot of every tracked file.
+
+- Every check runs before anything is written. `commit` fails if the folder is not a valid repository, if the message is missing or empty, or if the Stage is empty (nothing was added).
+- The tracked paths come from `index.txt`.
+- For each tracked path, the saved copy comes from `stage/` if the file was added again, otherwise from the same path in the parent commit.
+- The new ID is read from `next-id.txt`, and the ID after it is saved back.
+- The commit folder `commits/<id>/` is written completely: `files/`, `message.txt`, `parent.txt`, `time.txt` and `index.txt`. `parent.txt` holds the ID that was in `HEAD`, or is empty for the first commit.
+- Only after the commit folder is complete, `HEAD` is set to the new ID.
+- `stage/` is cleared last. `index.txt` keeps its paths.
+- On success `commit` prints the new commit ID.
+- If `commit` fails, MiniGit prints `Error: ...`, exits 1 and `HEAD` is not changed, so it never points at a half-written commit.
+
+## Log rules
+
+`minigit log` lists the commits from newest to oldest.
+
+- `log` fails if the folder is not a valid repository.
+- It starts at the ID in `HEAD` and reads `message.txt`, `time.txt` and `parent.txt` of each commit, following `parent.txt` until it is empty.
+- Commits are printed newest first, each with its ID, time and message.
+- If there are no commits yet, `log` prints `No commits yet` and exits 0.
+- `log` only reads. It never changes anything in `.minigit/`.
+
+## Commit and log errors
+
+| Command | Situation | Result |
+| --- | --- | --- |
+| `commit` | not a valid repository | `Error: not a MiniGit repository` |
+| `commit` | missing `-m` or empty message | `Error: commit message is required` |
+| `commit` | Stage is empty | `Error: nothing to commit` |
+| `log` | not a valid repository | `Error: not a MiniGit repository` |
+
+Every error exits 1 and changes nothing.
+
 ## Where each path comes from
 
 | Path | RepositoryPaths function |
@@ -70,3 +105,7 @@ Everything MiniGit stores lives in `.minigit/` at the project root. `status` and
 | `.minigit/commits/` | `metadataRoot() / "commits"` |
 | `.minigit/commits/<id>/` | `checkpointDirectory(id)` |
 | `.minigit/commits/<id>/files/<path>` | `commitFile(id, path)` |
+| `.minigit/commits/<id>/message.txt` | `checkpointDirectory(id) / "message.txt"` |
+| `.minigit/commits/<id>/parent.txt` | `checkpointDirectory(id) / "parent.txt"` |
+| `.minigit/commits/<id>/time.txt` | `checkpointDirectory(id) / "time.txt"` |
+| `.minigit/commits/<id>/index.txt` | `checkpointDirectory(id) / "index.txt"` |
