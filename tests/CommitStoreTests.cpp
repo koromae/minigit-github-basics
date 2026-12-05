@@ -306,6 +306,50 @@ void testCreateCommitRemovesUnfinishedFolder() {
 }
 
 } // namespace
+void testHistoryIsEmptyAfterInit() {
+    TestDirectory folder("cs6-empty");
+    initRepository(folder.path());
+    const RepositoryPaths paths(folder.path());
+    const FileSystem files;
+    const CommitStore store(paths, files);
+
+    check(store.historyNewestFirst().empty(),
+          "CS-6: history should be empty after init");
+}
+
+void testHistoryReturnsNewestFirst() {
+    TestDirectory folder("cs6-order");
+    initRepository(folder.path());
+    const RepositoryPaths paths(folder.path());
+    const FileSystem files;
+    const CommitStore store(paths, files);
+
+    store.createCommit("1", "First commit", "", {});
+    store.createCommit("2", "Second commit", "1", {});
+    store.createCommit("3", "Third commit", "2", {});
+    store.setLatest("3");
+
+    const auto history = store.historyNewestFirst();
+    check(history.size() == 3 && history[0].id == "3" &&
+              history[1].id == "2" && history[2].id == "1",
+          "CS-6: history should return commits in order 3, 2, 1");
+}
+
+void testHistoryThrowsWhenMessageIsMissing() {
+    TestDirectory folder("cs6-missing-message");
+    initRepository(folder.path());
+    const RepositoryPaths paths(folder.path());
+    const FileSystem files;
+    const CommitStore store(paths, files);
+
+    store.createCommit("1", "First commit", "", {});
+    store.setLatest("1");
+    check(fs::remove(paths.checkpointDirectory("1") / "message.txt"),
+          "CS-6: test setup should remove message.txt");
+
+    check(throwsAny([&] { (void)store.historyNewestFirst(); }),
+          "CS-6: history should throw when message.txt is missing");
+}
 
 int main() {
     testConstructorCreatesNothing();
@@ -317,6 +361,9 @@ int main() {
     testCreateCommitWithNoFiles();
     testCreateCommitErrors();
     testCreateCommitRemovesUnfinishedFolder();
+    testHistoryIsEmptyAfterInit();
+    testHistoryReturnsNewestFirst();
+    testHistoryThrowsWhenMessageIsMissing();
 
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";

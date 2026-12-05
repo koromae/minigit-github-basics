@@ -11,11 +11,13 @@
 namespace minigit {
 
 // HDR-1: The data of one commit. parentId is empty for the first commit.
-struct Commit {
+   struct Commit {
     std::string id;
     std::string message;
     std::string parentId;
+    std::string time; // Stores the timestamp read from time.txt.
 };
+
 
 // HDR-1: Owns HEAD, next-id.txt and the commits/<id>/ folders.
 // Built in milestone M4. See docs/storage-format.md for the layout.
