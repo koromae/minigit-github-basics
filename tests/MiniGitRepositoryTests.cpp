@@ -78,7 +78,13 @@ void testCommitStoreHead() {
     store.setLatest("2");
     check(store.latestId() == "2",
           "The shorter ID should replace the old ID");
+  store.setLatest("2\n");
+    check(store.latestId() == "2", "latestId should ignore a trailing newline");
+
+    store.setLatest("2\r\n");
+    check(store.latestId() == "2", "latestId should ignore a Windows newline");        
 }
+
 // MR-1 tests 1 and 2: the stored root is the one given, for a plain and a
 // nested project root.
 void testStoresProjectRoot() {
