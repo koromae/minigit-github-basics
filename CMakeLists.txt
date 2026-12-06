@@ -14,6 +14,8 @@ add_library(minigit_paths
     # MR-1: MiniGitRepository, the class that runs each command.
     src/MiniGitRepository.cpp
     src/CommitStore.cpp
+    # WT-1: WorkingTree, the class that lists and empties the Stage.
+    src/WorkingTree.cpp
     #CLA-1 : CommandLineApp, the class that reads the command line.
     src/CommandLineApp.cpp)
 target_include_directories(minigit_paths PUBLIC include)
@@ -64,6 +66,11 @@ if(BUILD_TESTING)
     add_executable(commit_store_tests tests/CommitStoreTests.cpp)
     target_link_libraries(commit_store_tests PRIVATE minigit_paths)
     add_test(NAME commit_store_tests COMMAND commit_store_tests)
+
+    # WT-1 (M4): WorkingTree unit tests.
+    add_executable(working_tree_tests tests/WorkingTreeTests.cpp)
+    target_link_libraries(working_tree_tests PRIVATE minigit_paths)
+    add_test(NAME working_tree_tests COMMAND working_tree_tests)
 
     # CLA-1: CommandLineApp tests. CLA-2 and CLA-3 add their checks here too.
     add_executable(command_line_app_tests tests/CommandLineAppTests.cpp)

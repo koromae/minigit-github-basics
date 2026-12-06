@@ -52,7 +52,8 @@ MiniGitRepository::MiniGitRepository(const std::filesystem::path& projectRoot)
     : paths_(projectRoot),
       files_(),
       index_(paths_, files_),
-      commits_(paths_, files_) {}
+      commits_(paths_, files_),
+      tree_(paths_, files_) {}
 
 // MR-1: Give callers (CommandLineApp, tests) read-only access to the locations.
 const RepositoryPaths& MiniGitRepository::paths() const {
