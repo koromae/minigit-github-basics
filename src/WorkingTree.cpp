@@ -48,4 +48,36 @@ bool WorkingTree::isStageEmpty() const {
     return stagedPaths().empty();
 }
 
+// WT-5: Remove every file and sub-folder inside .minigit/stage/, keeping the
+// stage/ folder itself so the repository stays valid. Nothing outside stage/
+// is touched. MR-6 calls this last, only after HEAD has been updated.
+void WorkingTree::clearStage() const {
+    namespace fs = std::filesystem;
+    const fs::path stageRoot = paths_.metadataRoot() / "stage";
+
+    if (!fs::is_directory(stageRoot)) {
+        throw std::runtime_error("Stage folder is missing: " + stageRoot.string());
+    }
+
+    // List the entries first, then remove them: removing while still looping
+    // over the same folder is not reliable on every platform.
+    std::vector<fs::path> entries;
+    std::error_code error;
+    for (fs::directory_iterator it(stageRoot, error), end;
+         !error && it != end; it.increment(error)) {
+        entries.push_back(it->path());
+    }
+    if (error) {
+        throw std::runtime_error("Unable to read the Stage: " + error.message());
+    }
+
+    for (const fs::path& entry : entries) {
+        fs::remove_all(entry, error);   // a file, or a folder and its contents
+        if (error) {
+            throw std::runtime_error("Unable to remove " + entry.string() +
+                                     " from the Stage: " + error.message());
+        }
+    }
+}
+
 } // namespace minigit
