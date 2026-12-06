@@ -67,7 +67,7 @@ if(BUILD_TESTING)
     target_link_libraries(commit_store_tests PRIVATE minigit_paths)
     add_test(NAME commit_store_tests COMMAND commit_store_tests)
 
-    # WT-1 (M4): WorkingTree unit tests.
+    # WT-1, WT-3 and WT-4 (M4): WorkingTree unit tests.
     add_executable(working_tree_tests tests/WorkingTreeTests.cpp)
     target_link_libraries(working_tree_tests PRIVATE minigit_paths)
     add_test(NAME working_tree_tests COMMAND working_tree_tests)
