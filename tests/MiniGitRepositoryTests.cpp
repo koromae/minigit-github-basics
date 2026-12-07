@@ -581,6 +581,91 @@ void testAddFileNeedsRepository() {
           "addFile() outside a repository should not create .minigit");
 }
 
+// MR-06 test 1: the first commit uses the staged snapshot and clears the Stage.
+void testCommitFirstCommit() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "notes.txt", "hello");
+    repo.addFile("notes.txt");
+
+    check(repo.commit("first commit") == "1",
+          "MR-06: the first commit should return 1");
+    check(fileText(repo.paths().headFile()) == "1",
+          "MR-06: HEAD should hold the first commit ID");
+    check(fileText(repo.paths().commitFile("1", "notes.txt")) == "hello",
+          "MR-06: the first commit should save the staged content");
+    check(!fs::exists(repo.paths().stageFile("notes.txt")),
+          "MR-06: committing should clear the staged file");
+    check(fileText(repo.paths().indexFile()) == "notes.txt\n",
+          "MR-06: commit should leave index.txt unchanged");
+}
+
+// MR-06 test 2: a later commit reuses an unchanged tracked file from its parent.
+void testCommitSecondCommitKeepsUnchangedFile() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "a.txt", "a1");
+    writeFile(folder.path() / "b.txt", "b1");
+    repo.addFile("a.txt");
+    repo.addFile("b.txt");
+    repo.commit("commit 1");
+
+    writeFile(folder.path() / "a.txt", "a2");
+    repo.addFile("a.txt");
+    check(repo.commit("commit 2") == "2",
+          "MR-06: the second commit should return 2");
+    check(fileText(repo.paths().commitFile("2", "a.txt")) == "a2",
+          "MR-06: the changed file should come from the Stage");
+    check(fileText(repo.paths().commitFile("2", "b.txt")) == "b1",
+          "MR-06: the unchanged file should come from commit 1");
+    check(fileText(repo.paths().indexFile()) == "a.txt\nb.txt\n",
+          "MR-06: a later commit should leave index.txt unchanged");
+}
+
+// MR-06 test 3: message and Stage checks happen before any commit state changes.
+void testCommitChecksChangeNothing() {
+    TestDirectory folder;
+    minigit::MiniGitRepository repo(folder.path());
+    repo.initialize();
+    writeFile(folder.path() / "notes.txt", "hello");
+    repo.addFile("notes.txt");
+
+    const std::string headBefore = fileText(repo.paths().headFile());
+    const std::string nextBefore =
+        fileText(folder.path() / ".minigit" / "next-id.txt");
+
+    bool emptyMessageThrew = false;
+    try {
+        repo.commit("");
+    } catch (const std::runtime_error&) {
+        emptyMessageThrew = true;
+    }
+    check(emptyMessageThrew,
+          "MR-06: an empty commit message should throw");
+    check(fileText(repo.paths().headFile()) == headBefore &&
+              fileText(folder.path() / ".minigit" / "next-id.txt") == nextBefore,
+          "MR-06: an empty message should leave HEAD and next-id.txt unchanged");
+
+    repo.commit("first");
+    const std::string headAfterCommit = fileText(repo.paths().headFile());
+    const std::string nextAfterCommit =
+        fileText(folder.path() / ".minigit" / "next-id.txt");
+
+    bool emptyStageThrew = false;
+    try {
+        repo.commit("second");
+    } catch (const std::runtime_error&) {
+        emptyStageThrew = true;
+    }
+    check(emptyStageThrew,
+          "MR-06: an empty Stage should throw");
+    check(fileText(repo.paths().headFile()) == headAfterCommit &&
+              fileText(folder.path() / ".minigit" / "next-id.txt") == nextAfterCommit,
+          "MR-06: an empty Stage should leave HEAD and next-id.txt unchanged");
+}
+
 int main() {testCommitStoreConstructorCreatesNothing();
     testCommitStoreHead();
     testCommitStoreHead();
@@ -604,6 +689,9 @@ int main() {testCommitStoreConstructorCreatesNothing();
     testAddFileSubfolderAndSorting();
     testAddFileErrorsChangeNothing();
     testAddFileNeedsRepository();
+    testCommitFirstCommit();
+    testCommitSecondCommitKeepsUnchangedFile();
+    testCommitChecksChangeNothing();
     testLogOutsideRepositoryThrows();
     testLogIsEmptyAfterInit();
     testLogReturnsNewestCommitFirst();
