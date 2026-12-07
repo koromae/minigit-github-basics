@@ -1,5 +1,6 @@
 #include "MiniGitRepository.hpp"
 #include <fstream>
+#include <map>
 #include <stdexcept>
 #include <string>
 
@@ -149,6 +150,60 @@ std::string MiniGitRepository::addFile(const std::string& argument) {
 
     return relativePath;
 }
+
+// MR-06 (M4): Build the commit snapshot before advancing HEAD or next-id.txt.
+// Every index path is reused from the Stage when changed, or from the parent
+// commit when unchanged, so no tracked file is lost between commits.
+std::string MiniGitRepository::commit(const std::string& message) {
+    requireRepository();
+
+    if (message.empty()) {
+        throw std::runtime_error("commit needs a message ...");
+    }
+
+    if (tree_.isStageEmpty()) {
+        throw std::runtime_error("nothing to commit ...");
+    }
+
+    const std::vector<std::string> trackedPaths = index_.read();
+    const std::vector<std::string> stagedPaths = tree_.stagedPaths();
+    const std::string parentId = commits_.latestId();
+
+    std::map<std::string, std::filesystem::path> sources;
+    for (const std::string& relativePath : trackedPaths) {
+        if (IndexTable::contains(stagedPaths, relativePath)) {
+            const std::filesystem::path source = paths_.stageFile(relativePath);
+            if (!std::filesystem::is_regular_file(source)) {
+                throw std::runtime_error(
+                    "Cannot commit " + relativePath +
+                    ": staged source file is missing: " + source.string());
+            }
+            sources.emplace(relativePath, source);
+        } else if (!parentId.empty()) {
+            const std::filesystem::path source =
+                paths_.commitFile(parentId, relativePath);
+            if (!std::filesystem::is_regular_file(source)) {
+                throw std::runtime_error(
+                    "Cannot commit " + relativePath +
+                    ": saved source file is missing: " + source.string());
+            }
+            sources.emplace(relativePath, source);
+        } else {
+            throw std::runtime_error(
+                "Cannot commit " + relativePath +
+                ": tracked file is not in the Stage");
+        }
+    }
+
+    // MR-06: allocate the ID, create the commit, update HEAD, then clear the
+    // Stage only after HEAD succeeds.
+    const std::string id = commits_.nextId();
+    commits_.createCommit(id, message, parentId, sources);
+    commits_.setLatest(id);
+    tree_.clearStage();
+    return id;
+}
+
 // MR-7: Return the repository's commits from newest to oldest.
 std::vector<Commit> MiniGitRepository::log() const {
     requireRepository();
