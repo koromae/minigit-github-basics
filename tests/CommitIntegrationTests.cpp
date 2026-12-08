@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <regex>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -160,7 +161,11 @@ int main(int argc, char* argv[])
     check(runMinigit(executable, root, "add a.txt").succeeded,
           "add should still work before commit");
 
-    // TEST-3: First commit checks the snapshot, HEAD, parent, index, and Stage.
+    const fs::path nextId = metadata / "next-id.txt";
+    const std::regex timeFormat(R"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})");
+
+    // TEST-3: First commit checks the snapshot, HEAD, parent, message, time,
+    // index copy, next ID, and Stage.
     {
         const Result result =
             runMinigit(executable, root, "commit -m \"first commit\"");
@@ -178,6 +183,13 @@ int main(int argc, char* argv[])
         check(readBytes(metadata / "commits" / "1" / "files" / "a.txt") ==
                   "a1\n",
               "the first commit should save a.txt");
+        check(std::regex_match(readBytes(metadata / "commits" / "1" / "time.txt"),
+                               timeFormat),
+              "the first commit should save its time as YYYY-MM-DD HH:MM:SS");
+        check(readBytes(metadata / "commits" / "1" / "index.txt") == "a.txt\n",
+              "the first commit should save a copy of the index");
+        check(readBytes(nextId) == "2",
+              "next-id.txt should be 2 after the first commit");
         check(readBytes(index) == "a.txt\n",
               "commit should leave the index unchanged");
         check(!fs::exists(stage / "a.txt"),
@@ -205,6 +217,14 @@ int main(int argc, char* argv[])
         check(readBytes(metadata / "commits" / "2" / "files" / "b.txt") ==
                   "b1\n",
               "b.txt should come from the Stage");
+        check(std::regex_match(readBytes(metadata / "commits" / "2" / "time.txt"),
+                               timeFormat),
+              "the second commit should save its time");
+        check(readBytes(metadata / "commits" / "2" / "index.txt") ==
+                  "a.txt\nb.txt\n",
+              "the second commit's index copy should list a.txt and b.txt");
+        check(readBytes(nextId) == "3",
+              "next-id.txt should be 3 after the second commit");
         check(fs::is_empty(stage),
               "second commit should empty the Stage");
     }
