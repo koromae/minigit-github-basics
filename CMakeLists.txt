@@ -86,4 +86,10 @@ if(BUILD_TESTING)
     add_executable(add_integration_tests tests/AddIntegrationTests.cpp)
     add_test(NAME add_integration_tests
              COMMAND add_integration_tests $<TARGET_FILE:minigit>)
+
+        # TEST-4: Integration test for the minigit log command.
+    add_executable(log_integration_tests tests/LogIntegrationTests.cpp)
+    add_test(NAME log_integration_tests
+             COMMAND log_integration_tests $<TARGET_FILE:minigit>)
+
 endif()
