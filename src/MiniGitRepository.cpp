@@ -158,11 +158,11 @@ std::string MiniGitRepository::commit(const std::string& message) {
     requireRepository();
 
     if (message.empty()) {
-        throw std::runtime_error("commit needs a message ...");
+        throw std::runtime_error("commit needs a message: minigit commit -m \"<message>\"");
     }
 
     if (tree_.isStageEmpty()) {
-        throw std::runtime_error("nothing to commit ...");
+        throw std::runtime_error("nothing to commit. Use minigit add first.");
     }
 
     const std::vector<std::string> trackedPaths = index_.read();
