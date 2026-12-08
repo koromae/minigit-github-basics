@@ -1,9 +1,10 @@
-// Tests for CLA-1, CLA-2, CLA-3 and CLA-5: the CommandLineApp constructor,
-// run(), init, add, and the other commands.
+// Tests for CLA-1, CLA-2, CLA-3, CLA-5, CLA-6 and CLA-7: the CommandLineApp
+// constructor, run(), init, add, commit, log, and the other commands.
 
 #include "CommandLineApp.hpp"
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -26,6 +27,12 @@ void check(bool condition, const char* message) {
 
 bool contains(const std::string& text, const std::string& part) {
     return text.find(part) != std::string::npos;
+}
+
+// Create a file with the given text.
+void writeFile(const fs::path& path, const std::string& text) {
+    std::ofstream file(path);
+    file << text;
 }
 
 // A fresh, empty folder that is removed when the test ends.
@@ -207,27 +214,24 @@ void testOtherCommandsRejectedOutsideRepository() {
     }
 }
 
-// CLA-3 test 2: inside a repository, commit, log and status reach the
-// not-implemented message and return 1. (add is handled by CLA-5.)
-void testOtherCommandsNotImplementedInsideRepository() {
-    for (const char* command : {"commit", "log", "status"}) {
-        TestDirectory folder;
-        std::ostringstream out;
-        std::ostringstream err;
-        minigit::CommandLineApp app(folder.path(), out, err);
+// CLA-3 test 2 (updated for CLA-6/CLA-7): inside a repository, status still
+// reaches the not-implemented message and returns 1.
+void testStatusNotImplementedInsideRepository() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
 
-        app.run(std::vector<std::string>{"init"});
-        out.str("");
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
 
-        const int code = app.run(std::vector<std::string>{command});
+    const int code = app.run(std::vector<std::string>{"status"});
 
-        check(code == 1, "a command inside a repository should return 1");
-        check(contains(err.str(),
-                       std::string("Error: ") + command + " is not implemented yet"),
-              "a command inside a repository should say it is not implemented");
-        check(out.str().empty(),
-              "a command inside a repository should print nothing to out");
-    }
+    check(code == 1, "status inside a repository should return 1");
+    check(contains(err.str(), "Error: status is not implemented yet"),
+          "status inside a repository should say it is not implemented");
+    check(out.str().empty(),
+          "status inside a repository should print nothing to out");
 }
 
 // CLA-5 test 1: add with no file name is an error and returns 1.
@@ -278,10 +282,7 @@ void testAddOneFile() {
     app.run(std::vector<std::string>{"init"});
     out.str("");
 
-    {
-        std::ofstream file(folder.path() / "a.txt");
-        file << "hello\n";
-    }
+    writeFile(folder.path() / "a.txt", "hello\n");
 
     const int code = app.run(std::vector<std::string>{"add", "a.txt"});
 
@@ -320,16 +321,249 @@ void testAddPrintsCleanPath() {
     app.run(std::vector<std::string>{"init"});
     out.str("");
 
-    {
-        std::ofstream file(folder.path() / "notes.txt");
-        file << "hello\n";
-    }
+    writeFile(folder.path() / "notes.txt", "hello\n");
 
     const int code = app.run(std::vector<std::string>{"add", "./notes.txt"});
 
     check(code == 0, "add ./notes.txt should return 0");
     check(out.str() == "Added notes.txt\n",
           "add ./notes.txt should print Added notes.txt");
+}
+
+// CLA-6 test 1: commit with no -m is an error and returns 1.
+void testCommitWithoutMessageFlag() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"commit"});
+
+    check(code == 1, "commit with no -m should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "commit with no -m should print Error: to err");
+    check(out.str().empty(), "commit with no -m should print nothing to out");
+}
+
+// CLA-6 test 2: commit -m with no message is an error and returns 1.
+void testCommitFlagWithoutMessage() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"commit", "-m"});
+
+    check(code == 1, "commit -m with no message should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "commit -m with no message should print Error: to err");
+    check(out.str().empty(),
+          "commit -m with no message should print nothing to out");
+}
+
+// CLA-6 test 3: commit with extra arguments is an error and returns 1.
+void testCommitWithExtraArguments() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code =
+        app.run(std::vector<std::string>{"commit", "-m", "first", "second"});
+
+    check(code == 1, "commit with extra arguments should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "commit with extra arguments should print Error: to err");
+    check(out.str().empty(),
+          "commit with extra arguments should print nothing to out");
+}
+
+// CLA-6 test 4: an empty message is an error and creates no commit.
+void testCommitWithEmptyMessage() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    writeFile(folder.path() / "a.txt", "hello\n");
+    app.run(std::vector<std::string>{"add", "a.txt"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"commit", "-m", ""});
+
+    check(code == 1, "commit with an empty message should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "commit with an empty message should print Error: to err");
+    check(out.str().empty(),
+          "commit with an empty message should print nothing to out");
+    check(!fs::exists(folder.path() / ".minigit" / "commits" / "1"),
+          "commit with an empty message should create no commit folder");
+}
+
+// CLA-6 test 5: an empty Stage is an error and creates no commit.
+void testCommitWithEmptyStage() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"commit", "-m", "first"});
+
+    check(code == 1, "commit with an empty Stage should return 1");
+    check(contains(err.str(), "nothing to commit"),
+          "commit with an empty Stage should say nothing to commit");
+    check(out.str().empty(),
+          "commit with an empty Stage should print nothing to out");
+    check(!fs::exists(folder.path() / ".minigit" / "commits" / "1"),
+          "commit with an empty Stage should create no commit folder");
+}
+
+// CLA-6 test 6: a good commit prints the new ID and returns 0.
+void testCommitPrintsId() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    writeFile(folder.path() / "a.txt", "hello\n");
+    app.run(std::vector<std::string>{"add", "a.txt"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"commit", "-m", "first"});
+
+    check(code == 0, "commit should return 0");
+    check(out.str() == "Committed 1\n", "commit should print Committed 1");
+    check(err.str().empty(), "commit should print nothing to err");
+    check(fs::exists(folder.path() / ".minigit" / "commits" / "1"),
+          "commit should create the commit folder");
+}
+
+// CLA-7 test 1: log in an empty repository says so and returns 0.
+void testLogWithNoCommits() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"log"});
+
+    check(code == 0, "log with no commits should return 0");
+    check(out.str() == "No commits yet\n",
+          "log with no commits should print No commits yet");
+    check(err.str().empty(), "log with no commits should print nothing to err");
+}
+
+// CLA-7 test 2: log with extra arguments is an error and returns 1.
+void testLogWithExtraArguments() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"log", "extra"});
+
+    check(code == 1, "log with arguments should return 1");
+    check(err.str().rfind("Error: ", 0) == 0,
+          "log with arguments should print Error: to err");
+    check(out.str().empty(), "log with arguments should print nothing to out");
+}
+
+// CLA-7 test 3: log shows one commit with its ID, time and message.
+void testLogShowsOneCommit() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    writeFile(folder.path() / "a.txt", "hello\n");
+    app.run(std::vector<std::string>{"add", "a.txt"});
+    app.run(std::vector<std::string>{"commit", "-m", "first commit"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"log"});
+
+    check(code == 0, "log with one commit should return 0");
+    check(contains(out.str(), "commit 1"), "log should show the commit ID");
+    check(contains(out.str(), "first commit"),
+          "log should show the commit message");
+    check(contains(out.str(), "Date:"), "log should show the commit time");
+    check(err.str().empty(), "log with one commit should print nothing to err");
+}
+
+// CLA-7 test 4: log shows several commits, newest first.
+void testLogShowsNewestFirst() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    writeFile(folder.path() / "a.txt", "one\n");
+    app.run(std::vector<std::string>{"add", "a.txt"});
+    app.run(std::vector<std::string>{"commit", "-m", "first commit"});
+    writeFile(folder.path() / "a.txt", "two\n");
+    app.run(std::vector<std::string>{"add", "a.txt"});
+    app.run(std::vector<std::string>{"commit", "-m", "second commit"});
+    out.str("");
+
+    const int code = app.run(std::vector<std::string>{"log"});
+
+    const std::size_t second = out.str().find("second commit");
+    const std::size_t first = out.str().find("first commit");
+
+    check(code == 0, "log with two commits should return 0");
+    check(second != std::string::npos && first != std::string::npos,
+          "log should show both messages");
+    check(second < first, "log should show the newest commit first");
+}
+
+// CLA-7 test 5: log only reads: nothing in .minigit/ changes.
+void testLogChangesNothing() {
+    TestDirectory folder;
+    std::ostringstream out;
+    std::ostringstream err;
+    minigit::CommandLineApp app(folder.path(), out, err);
+
+    app.run(std::vector<std::string>{"init"});
+    writeFile(folder.path() / "a.txt", "hello\n");
+    app.run(std::vector<std::string>{"add", "a.txt"});
+    app.run(std::vector<std::string>{"commit", "-m", "first commit"});
+
+    auto count = [&folder]() {
+        std::size_t n = 0;
+        for (const auto& entry :
+             fs::recursive_directory_iterator(folder.path() / ".minigit")) {
+            (void)entry;
+            ++n;
+        }
+        return n;
+    };
+    const std::size_t before = count();
+
+    app.run(std::vector<std::string>{"log"});
+
+    check(count() == before, "log should not change anything in .minigit/");
 }
 
 } // namespace
@@ -343,12 +577,23 @@ int main() {
     testInitRejectsArguments();
     testInitRejectsDamagedRepository();
     testOtherCommandsRejectedOutsideRepository();
-    testOtherCommandsNotImplementedInsideRepository();
+    testStatusNotImplementedInsideRepository();
     testAddWithoutFileName();
     testAddWithTwoFileNames();
     testAddOneFile();
     testAddMissingFile();
     testAddPrintsCleanPath();
+    testCommitWithoutMessageFlag();
+    testCommitFlagWithoutMessage();
+    testCommitWithExtraArguments();
+    testCommitWithEmptyMessage();
+    testCommitWithEmptyStage();
+    testCommitPrintsId();
+    testLogWithNoCommits();
+    testLogWithExtraArguments();
+    testLogShowsOneCommit();
+    testLogShowsNewestFirst();
+    testLogChangesNothing();
 
     if (failures > 0) {
         std::cerr << failures << " CommandLineApp check(s) failed\n";
